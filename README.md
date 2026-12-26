@@ -14,7 +14,7 @@ Your words are stored only on your phone. A word is sent to dictionaryapi.dev or
 
 ## Releasing changes
 
-- Raise `VERSION` in `sw.js` with every change.
+- Raise `VERSION` in `sw.js` and `APP_VERSION` in `app.js` with every change.
 - After rebuilding `dict/`, also raise the `enlighten-dict-` number in both `sw.js` and `app.js`.
 - `tools/build_dict.py` builds `dict/` from WordNet 3.1 (npm `wordnet-db`) and the CMU Pronouncing Dictionary. `tools/setup_assets.py` makes the fonts and icons.
 

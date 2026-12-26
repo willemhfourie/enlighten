@@ -5,17 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
 <title>Enlighten</title>
 <meta name="description" content="Look up the words you meet in books, and keep them.">
-<meta name="theme-color" content="#E9E1D2" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#1B1C1B" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#E9E1D2">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<script>try{var t=localStorage.getItem("enlighten-theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
 <header id="top">
   <div id="strip"></div>
+  <button type="button" id="theme"></button>
   <h1 id="mark">Enlighten<i class="dot"></i></h1>
   <form id="form" role="search" autocomplete="off">
     <input id="q" type="text" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Look up a word" placeholder="Look up a word">

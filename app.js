@@ -2,6 +2,7 @@
 const $ = s => document.querySelector(s), main = $('#main'), q = $('#q');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+const APP_VERSION = 3;  // keep in step with VERSION in sw.js
 const DAY = 864e5, WEEK_SIZE = 5;
 
 /* ---------- saved data (stays on this phone) ---------- */
@@ -271,6 +272,24 @@ async function getMore() {
   }
 }
 
+/* ---------- light and dark ---------- */
+const SUN = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.3M12 19.2v2.3M2.5 12h2.3M19.2 12h2.3M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6"/></svg>';
+const MOON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.2A8.2 8.2 0 0 1 9.8 4 8.2 8.2 0 1 0 20 14.2z"/></svg>';
+// Light unless the user switched; index.html restores the last choice before anything is drawn.
+const isDark = () => document.documentElement.dataset.theme === 'dark';
+function showTheme() {
+  const d = isDark(), b = $('#theme');
+  b.innerHTML = d ? SUN : MOON; b.setAttribute('aria-label', d ? 'Switch to light mode' : 'Switch to dark mode');
+  $('meta[name=theme-color]').content = d ? '#1B1C1B' : '#E9E1D2';
+}
+$('#theme').addEventListener('click', () => {
+  const t = isDark() ? 'light' : 'dark';
+  document.documentElement.dataset.theme = t;
+  try { localStorage.setItem('enlighten-theme', t); } catch {}
+  showTheme();
+});
+showTheme();
+
 /* ---------- books ---------- */
 const book = id => id ? db.books.find(b => b.id === id) : undefined;
 const bookWords = id => { const m = new Map(); for (const l of db.log) if (l.b === id && !m.has(l.w)) m.set(l.w, l); return [...m.values()].reverse(); };
@@ -479,7 +498,8 @@ function showWords() {
   (rows.map(l => wordRow(l, true)).join('') || `<p class="note">${db.log.length ? 'No words here.' : 'Words you look up will be listed here.'}</p>`) +
   `<h2>Backup</h2><p class="note" style="padding:0">Your words are saved only on this phone. Save a copy before you change phones.</p>
   <div class="acts" style="margin-top:14px"><button class="btn" data-act="export">Save backup</button><button class="btn" data-act="import">Restore</button></div>` +
-  (aiKey() ? '<h2>Gemini key</h2><p class="note" style="padding:0">Saved on this phone for More detail. It is not included in backups.</p><div class="acts" style="margin-top:14px"><button class="btn" data-act="dropKey">Remove key</button></div>' : '');
+  (aiKey() ? '<h2>Gemini key</h2><p class="note" style="padding:0">Saved on this phone for More detail. It is not included in backups.</p><div class="acts" style="margin-top:14px"><button class="btn" data-act="dropKey">Remove key</button></div>' : '') +
+  `<p class="src">Enlighten version ${APP_VERSION}</p>`;
 }
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
 const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>';
@@ -623,16 +643,17 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && id
 route(); document.fonts?.ready.then(fit);
 
 /* ---------- offline copy ---------- */
-// Show a new version straight away, unless the user is in the middle of something.
-if (navigator.serviceWorker?.controller) navigator.serviceWorker.addEventListener('controllerchange', () => { if (idleHome()) location.reload(); });
 if ('serviceWorker' in navigator) window.addEventListener('load', async () => {
   try {
-    await navigator.serviceWorker.register('sw.js'); navigator.storage?.persist?.();
+    const reg = await navigator.serviceWorker.register('sw.js');
+    // An installed app often stays open for days: look for updates whenever it is opened again.
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
+    navigator.storage?.persist?.();
     const c = await caches.open('enlighten-dict-2'), have = new Set((await c.keys()).map(r => new URL(r.url).pathname.split('/').pop()));
     const todo = Array.from({ length: DICT.files }, (_, i) => String(i).padStart(3, '0') + '.json').filter(f => !have.has(f));
     let left = todo.length; if (!left) return;
     const upd = () => { caching = Math.floor(100 * (DICT.files - left) / DICT.files); if (idleHome()) showHome(); };
     upd();
-    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { await c.add('dict/' + todo.shift()); left--; upd(); } }));
+    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { await c.add(new Request('dict/' + todo.shift(), { cache: 'reload' })); left--; upd(); } }));
   } catch (e) { caching = -1; console.warn('offline copy incomplete', e); if (idleHome()) showHome(); }
 });
