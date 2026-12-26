@@ -2,7 +2,7 @@
 const $ = s => document.querySelector(s), main = $('#main'), q = $('#q');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const APP_VERSION = 4;  // keep in step with VERSION in sw.js
+const APP_VERSION = 5;  // keep in step with VERSION in sw.js
 const DAY = 864e5, WEEK_SIZE = 5;
 
 /* ---------- saved data (stays on this phone) ---------- */
