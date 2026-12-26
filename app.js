@@ -2,12 +2,12 @@
 const $ = s => document.querySelector(s), main = $('#main'), q = $('#q');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const APP_VERSION = 3;  // keep in step with VERSION in sw.js
+const APP_VERSION = 4;  // keep in step with VERSION in sw.js
 const DAY = 864e5, WEEK_SIZE = 5;
 
 /* ---------- saved data (stays on this phone) ---------- */
-const KEY = 'enlighten';
-const blank = () => ({ v: 1, log: [], weeks: {}, online: {}, books: [], book: null, more: {} });
+const KEY = 'enlighten';  // the app's first name: changing it would lose saved words
+const blank = () => ({ v: 1, log: [], weeks: {}, online: {}, books: [], book: null });
 let db;
 try { db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY))); } catch { db = blank(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('Could not save: storage is full'); } };
@@ -204,72 +204,34 @@ function speak(text) {
   speechSynthesis.cancel(); speechSynthesis.speak(u);
 }
 
-/* ---------- more detail, written by Gemini with the user's own key ---------- */
-// The key has its own storage entry so that it never ends up in a backup file.
-const KEYNAME = 'enlighten-gemini-key', MODELS = ['gemini-flash-latest', 'gemini-helium'];
-const aiKey = () => { try { return localStorage.getItem(KEYNAME) || ''; } catch { return ''; } };
-const STR = { type: 'STRING' };
-const SCHEMA = { type: 'OBJECT', required: ['say', 'note', 'examples', 'similar'], properties: {
-  say: STR, note: STR, examples: { type: 'ARRAY', items: STR },
-  similar: { type: 'ARRAY', items: { type: 'OBJECT', required: ['word', 'difference'], properties: { word: STR, difference: STR } } } } };
-async function askGemini(e) {
-  const prompt = `You are writing a dictionary entry for a reader who met this word in a book.
-Word: ${JSON.stringify(e.key)}
-Dictionary meaning: ${e.pos.slice(0, 3).map(p => `(${p[0]}) ${p[1][0][0]}`).join('; ')}
-Use plain British English. Fill in:
-- say: pronunciation as a plain respelling with the stressed syllable in capitals, like EP-i-kyoor.
-- note: two or three short sentences that explain the word in everyday language, how formal, common or dated it is, where it is mostly used, and any older or second sense worth knowing.
-- examples: three natural sentences using the word, each showing a different situation.
-- similar: three to five similar or easily confused words, each with one short sentence on how it differs from this word.
-Do not invent facts. If the word is very rare, say so.`;
-  const body = JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA } });
-  for (const model of MODELS) {
-    let r;
-    try {
-      r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': aiKey() }, body, signal: AbortSignal.timeout ? AbortSignal.timeout(45000) : undefined });
-    } catch { throw Error('net'); }
-    if (r.status === 404) continue;
-    const j = await r.json().catch(() => ({}));
-    if (!r.ok) {
-      const t = JSON.stringify(j);
-      throw Error(r.status === 429 ? 'limit' : r.status === 401 || r.status === 403 || /API_KEY|API key/i.test(t) ? 'key' : 'busy');
-    }
-    try {
-      const m = JSON.parse(j.candidates[0].content.parts.filter(p => !p.thought).map(p => p.text || '').join(''));
-      const s = x => typeof x === 'string' ? x.trim() : '';
-      const out = { say: s(m.say), note: s(m.note), examples: (m.examples || []).map(s).filter(Boolean).slice(0, 4),
-        similar: (m.similar || []).map(x => [s(x.word), s(x.difference)]).filter(x => x[0] && x[1]).slice(0, 6) };
-      if (!out.note) throw 0;
-      return out;
-    } catch { throw Error('busy'); }
-  }
-  throw Error('busy');
+/* ---------- detail: sentences, plainer meaning, origin (tools/build_detail.py) ---------- */
+try { localStorage.removeItem('enlighten-gemini-key'); } catch {}  // left over from version 3
+const extra = {};
+async function detail(e) {
+  const f = e.web ? undefined : fileOf(e.key); if (f === undefined) return {};
+  const s = await (extra[f] ||= fetch(`detail/${String(f).padStart(3, '0')}.json`)
+    .then(r => { if (!r.ok) throw Error(r.status); return r.json(); }).catch(() => { delete extra[f]; return {}; }));
+  return has(s, e.key) ? s[e.key] : {};
 }
-const PROBLEM = { net: 'More detail needs the internet. Connect and try again.', limit: 'Google\u2019s free limit has been reached for now. Try again later.', busy: 'Google could not write this one. Try again in a moment.', key: 'Google did not accept this key. Check it and paste it again.' };
-const keyForm = msg => `<form id="kf" autocomplete="off"><p class="note" style="padding-bottom:0">${msg ? esc(msg) : 'More detail is written by Google Gemini. It needs a key of your own, once. Google has a free tier, and may use what is sent on it to improve its products.'}</p>
-  <ol class="steps"><li data-n="1">Open <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener">Google AI Studio</a> and create an API key.</li><li data-n="2">Copy it and paste it here. It is saved only on this phone.</li></ol>
-  <label class="field" style="margin-top:0">Gemini key<input name="k" type="password" required autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done"></label>
-  <div class="acts" style="margin-top:14px"><button class="btn main">Save and continue</button><button type="button" class="btn" data-act="moreCancel">Cancel</button></div></form>`;
-function moreHtml(e) {
-  const m = has(db.more, e.key) && db.more[e.key];
-  if (!m) return '<h2>More detail</h2><div id="more"><p class="note" style="padding:0 0 12px">How it is used, more examples and how similar words differ.</p><button class="btn" data-act="more">Get more detail</button></div>';
-  return `<h2>In everyday use</h2><p class="txt">${esc(m.note)}</p>` + (m.examples.length ? `<h2>Examples</h2>${m.examples.map(x => `<span class="ex">\u201c${esc(x.replace(/^["\u201c]|["\u201d]$/g, ''))}\u201d</span>`).join('')}` : '') +
-    (m.similar.length ? `<h2>Similar words</h2><dl>${m.similar.map(([w, d]) => `<div><dt><a href="${link(w.toLowerCase())}">${esc(w)}</a></dt><dd>${esc(d)}</dd></div>`).join('')}</dl>` : '') +
-    '<p class="src" style="margin-top:14px">These sections are written by Google Gemini and can contain mistakes.</p>';
+// Marks the word itself inside a sentence.
+function sentence(t, w) {
+  const stem = (w.length > 5 ? w.slice(0, -1) : w).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), m = t.match(new RegExp(`(?<![\\w-])${stem}[\\w-]*`, 'i'));
+  t = m ? esc(t.slice(0, m.index)) + `<mark>${esc(m[0])}</mark>` + esc(t.slice(m.index + m[0].length)) : esc(t);
+  return `<span class="ex">\u201c${t}\u201d</span>`;
 }
-async function getMore() {
-  const e = main._e, box = $('#more'), my = tick; if (!e || !box) return;
-  if (!aiKey()) { box.innerHTML = keyForm(); return; }
-  box.innerHTML = '<p class="note" style="padding:0">Writing\u2026</p>';
-  try {
-    const m = await askGemini(e); db.more[e.key] = m; save();
-    if (my === tick && main._e === e) showWord(e.key, main._all);
-  } catch (err) {
-    if (my !== tick || !$('#more')) return;
-    const t = PROBLEM[err.message] || PROBLEM.busy;
-    $('#more').innerHTML = err.message === 'key' ? keyForm(t) : `<p class="note" style="padding:0 0 12px">${t}</p><button class="btn" data-act="more">Try again</button>`;
-  }
+function detailHtml(x, w, many) {
+  const all = x.x || [], quote = y => typeof y[1] === 'string' && y[1], plain = all.filter(y => !quote(y)), books = all.filter(quote), ids = plain.filter(y => y[1]);
+  const tag = p => many ? `<i class="pos in">[${esc(p)}]</i> ` : '';
+  const h = (x.d ? `<h2>In other words</h2>${x.d.map(([p, g]) => `<p class="txt">${tag(p)}${g.map(esc).join('<br>')}</p>`).join('')}` : '') +
+    (plain.length ? `<h2>In a sentence</h2>${plain.map(y => sentence(y[0], w)).join('')}` : '') +
+    (books.length ? `<h2>In books</h2>${books.map(y => sentence(y[0], w) + `<span class="cite">${esc(y[1])}</span>`).join('')}` : '') +
+    (x.f ? `<h2>Forms</h2><p class="txt">${x.f.map(([l, f]) => `<span class="form"><small>${esc(l)}</small> ${esc(f)}</span>`).join(' ')}</p>` : '') +
+    (x.n ? `<h2>Opposites</h2><div class="syn">${x.n.map(s => `<a href="${link(s.toLowerCase())}">${esc(s)}</a>`).join('')}</div>` : '') +
+    (x.o ? `<h2>Where it comes from</h2><p class="txt">${esc(x.o)}</p>` : '');
+  const from = [];
+  if (x.d || x.f || x.n || x.o || x.y || x.l || books.length || plain.length > ids.length) from.push(`<a href="https://en.wiktionary.org/wiki/${encodeURIComponent(w.replace(/ /g, '_'))}" target="_blank" rel="noopener">Wiktionary</a>, CC BY-SA`);
+  if (ids.length) from.push(`Tatoeba, CC BY (${ids.map(y => `<a href="https://tatoeba.org/sentences/show/${+y[1]}" target="_blank" rel="noopener">${+y[1]}</a>`).join(', ')})`);
+  return [h, from.length ? `<p class="src">Extra detail from ${from.join(' and ')}</p>` : ''];
 }
 
 /* ---------- light and dark ---------- */
@@ -403,23 +365,25 @@ async function showWord(w, all) {
     e = await online(w); if (my !== tick) return;
   }
   if (e.missing) return showMissing(w, e.reached);
-  let hidden = 0; const syn = [], ai = has(db.more, e.key) && db.more[e.key], said = e.say || (ai && ai.say);
+  const x = await detail(e); if (my !== tick) return;
+  let hidden = 0; const syn = [], said = e.say || x.y, [more, credit] = detailHtml(x, e.key, e.pos.length > 1);
   const body = e.pos.map(([pos, ss]) => {
     const show = all ? ss : ss.slice(0, 3);
     hidden += ss.length - show.length;
     show.forEach(s => s[2].forEach(x => { if (!syn.includes(x)) syn.push(x); }));
-    return `<span class="pos">[${esc(pos)}]</span><ol class="${ss.length === 1 ? 'one' : ''}">` +
+    const lab = (x.l || []).find(l => l[0] === pos);
+    return `<span class="pos">[${esc(pos)}]${lab ? ` <small>${esc(lab[1].join(', '))}</small>` : ''}</span><ol class="${ss.length === 1 ? 'one' : ''}">` +
       show.map((s, i) => `<li data-n="${i + 1}">${esc(s[0])}${s[1].map(x => `<span class="ex">\u201c${esc(x)}\u201d</span>`).join('')}</li>`).join('') + '</ol>';
   }).join('');
   const inLog = logged(e.key), wk = thisWeek().items.some(i => i.w === e.key);
   main.innerHTML = `<h1 class="head">${esc(e.name)}<i class="dot"></i></h1><div class="say">${'speechSynthesis' in window ? `<button data-act="speak" aria-label="Hear ${esc(e.name)}">${SPEAKER}</button>` : ''}${said ? `<span>${esc(said)}</span>` : ''}</div>${body}` +
     (hidden ? `<button class="more" data-act="all">Show ${hidden} more ${hidden === 1 ? 'meaning' : 'meanings'}</button>` : '') +
-    moreHtml(e) +
-    (syn.length && !(ai && ai.similar.length) ? `<h2>See also</h2><div class="syn">${syn.slice(0, all ? 40 : 12).map(s => `<a href="${link(s.toLowerCase())}">${esc(s)}</a>`).join('')}</div>` : '') +
+    more +
+    (syn.length ? `<h2>Similar words</h2><div class="syn">${syn.slice(0, all ? 40 : 12).map(s => `<a href="${link(s.toLowerCase())}">${esc(s)}</a>`).join('')}</div>` : '') +
     '<div class="acts">' + (inLog
       ? `<button class="btn ${wk ? 'on' : ''}" data-act="wk" aria-pressed="${wk}">${wk ? 'In this week\u2019s words' : 'Add to this week'}</button><button class="btn quiet" data-act="del">Remove from my words</button>`
       : '<button class="btn" data-act="add">Add to my words</button>') + '</div>' +
-    (e.web ? `<p class="src">From <a href="${esc(e.web)}" target="_blank" rel="noopener">Wiktionary</a>, CC BY-SA</p>` : '');
+    (e.web ? `<p class="src">From <a href="${esc(e.web)}" target="_blank" rel="noopener">Wiktionary</a>, CC BY-SA</p>` : credit);
   main._e = e; main._all = all; fit();
 }
 
@@ -498,8 +462,7 @@ function showWords() {
   (rows.map(l => wordRow(l, true)).join('') || `<p class="note">${db.log.length ? 'No words here.' : 'Words you look up will be listed here.'}</p>`) +
   `<h2>Backup</h2><p class="note" style="padding:0">Your words are saved only on this phone. Save a copy before you change phones.</p>
   <div class="acts" style="margin-top:14px"><button class="btn" data-act="export">Save backup</button><button class="btn" data-act="import">Restore</button></div>` +
-  (aiKey() ? '<h2>Gemini key</h2><p class="note" style="padding:0">Saved on this phone for More detail. It is not included in backups.</p><div class="acts" style="margin-top:14px"><button class="btn" data-act="dropKey">Remove key</button></div>' : '') +
-  `<p class="src">Enlighten version ${APP_VERSION}</p>`;
+  `<p class="src">Dog-ear version ${APP_VERSION}</p>`;
 }
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
 const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>';
@@ -519,9 +482,6 @@ function showWeek() {
 /* ---------- actions ---------- */
 const acts = {
   speak: () => speak(main._e.name),
-  more: getMore,
-  moreCancel() { showWord(main._e.key, main._all); },
-  dropKey() { if (confirm('Remove your Gemini key from this phone?')) { localStorage.removeItem(KEYNAME); showWords(); toast('Key removed'); } },
   all: () => showWord(main._e.key, true),
   add() { record(main._e); showWord(main._e.key); toast('Added to your words'); },
   wk() {
@@ -536,14 +496,14 @@ const acts = {
   export() {
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([JSON.stringify(db)], { type: 'application/json' }));
-    a.download = `enlighten-backup-${iso(new Date())}.json`; a.click();
+    a.download = `dog-ear-backup-${iso(new Date())}.json`; a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 6e4); toast('Backup saved to Downloads');
   },
   import() {
     const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
     f.onchange = async () => {
       try { restore(JSON.parse(await f.files[0].text())); showWords(); toast('Backup restored'); }
-      catch { toast('That file is not an Enlighten backup'); }
+      catch { toast('That file is not a Dog-ear backup'); }
     };
     f.click();
   },
@@ -586,7 +546,6 @@ function restore(j) {
     }
   }
   db.online = Object.assign({}, j.online, db.online);
-  for (const w in j.more || {}) { const m = j.more[w]; if (m && typeof m.note === 'string' && Array.isArray(m.examples) && Array.isArray(m.similar) && !has(db.more, w)) db.more[w] = m; }
   save();
 }
 main.addEventListener('click', ev => {
@@ -613,10 +572,6 @@ main.addEventListener('click', ev => {
 main.addEventListener('submit', ev => {
   ev.preventDefault();
   const f = ev.target;
-  if (f.id === 'kf') {
-    try { localStorage.setItem(KEYNAME, f.k.value.trim()); } catch { return toast('Could not save the key'); }
-    document.body.classList.remove('kb'); return getMore();
-  }
   const t = f.t.value.trim(), a = f.a.value.trim(); if (!t) return;
   if (f.dataset.id) { Object.assign(book(f.dataset.id), { t, a }); save(); showBook(f.dataset.id); }
   else { setBook(t, a); showBooks(); window.scrollTo(0, 0); }
@@ -649,11 +604,14 @@ if ('serviceWorker' in navigator) window.addEventListener('load', async () => {
     // An installed app often stays open for days: look for updates whenever it is opened again.
     document.addEventListener('visibilitychange', () => { if (!document.hidden) reg.update().catch(() => {}); });
     navigator.storage?.persist?.();
-    const c = await caches.open('enlighten-dict-2'), have = new Set((await c.keys()).map(r => new URL(r.url).pathname.split('/').pop()));
-    const todo = Array.from({ length: DICT.files }, (_, i) => String(i).padStart(3, '0') + '.json').filter(f => !have.has(f));
+    const todo = [], total = 2 * DICT.files;
+    for (const [dir, name] of [['dict/', 'enlighten-dict-2'], ['detail/', 'enlighten-detail-1']]) {
+      const c = await caches.open(name), have = new Set((await c.keys()).map(r => new URL(r.url).pathname.split('/').pop()));
+      for (let i = 0; i < DICT.files; i++) { const f = String(i).padStart(3, '0') + '.json'; if (!have.has(f)) todo.push([c, dir + f]); }
+    }
     let left = todo.length; if (!left) return;
-    const upd = () => { caching = Math.floor(100 * (DICT.files - left) / DICT.files); if (idleHome()) showHome(); };
+    const upd = () => { caching = Math.floor(100 * (total - left) / total); if (idleHome()) showHome(); };
     upd();
-    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { await c.add(new Request('dict/' + todo.shift(), { cache: 'reload' })); left--; upd(); } }));
+    await Promise.all([0, 1, 2, 3].map(async () => { while (todo.length) { const [c, u] = todo.shift(); await c.add(new Request(u, { cache: 'reload' })); left--; upd(); } }));
   } catch (e) { caching = -1; console.warn('offline copy incomplete', e); if (idleHome()) showHome(); }
 });
