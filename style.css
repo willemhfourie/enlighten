@@ -40,6 +40,12 @@ main{flex:1;padding-top:8px}
 
 /* word */
 .head{font-weight:800;letter-spacing:-.05em;line-height:1.02;margin:38px 0 0;font-size:80px;display:inline-block;white-space:nowrap}
+.say{display:flex;align-items:center;gap:12px;margin-top:14px;font-size:19px}
+.say button{width:44px;height:44px;padding:0;border:2px solid var(--ink);border-radius:50%;display:grid;place-items:center;flex:none}
+.say svg{width:24px;stroke:var(--ink);stroke-width:1.8;fill:none;stroke-linejoin:round;stroke-linecap:round}
+.txt{font-size:17px;line-height:1.5}
+dl{margin:0}dl div{padding:8px 0}dt{font-weight:700;font-size:18px;letter-spacing:-.01em}dt a{text-decoration:underline;text-decoration-color:var(--line);text-underline-offset:5px}dd{margin:2px 0 0;color:var(--soft);line-height:1.4}
+ol.steps{margin:14px 0 4px}ol.steps li{font-size:16px;padding-bottom:10px}ol.steps li::before{line-height:23px}ol.steps a{text-decoration:underline}
 .pos{font-size:25px;margin:14px 0 12px;display:block}
 ol+.pos{margin-top:30px}
 ol{list-style:none;padding:0}

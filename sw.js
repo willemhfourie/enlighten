@@ -1,5 +1,5 @@
 // Raise VERSION with every release so phones pick up the new files.
-const VERSION = 'enlighten-app-1', DICT = 'enlighten-dict-1';
+const VERSION = 'enlighten-app-2', DICT = 'enlighten-dict-2';
 const APP = ['./', 'style.css', 'app.js', 'dict/manifest.js', 'manifest.webmanifest', 'fonts/archivo.woff2', 'fonts/instrument-italic.woff2', 'icons/icon-192.png'];
 const fill = () => caches.open(VERSION).then(c => c.addAll(APP.map(u => new Request(u, { cache: 'reload' }))));
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(fill()); });

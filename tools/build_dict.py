@@ -1,8 +1,10 @@
 """Convert WordNet 3.1 dict files into small JSON shards.
-Usage: python -I build_dict.py <wordnet dict dir> <output dir>
-Shard: {word: [display, [[pos, [[definition, [examples], [synonyms]], ...]], ...]]}"""
+Usage: python build_dict.py <wordnet dict dir> <output dir> <cmudict.dict>
+Shard: {word: [display, [[pos, [[definition, [examples], [synonyms]], ...]], ...], pronunciation]}"""
 import sys, re, json, os, glob, gzip
+import respell
 src, out = sys.argv[1:3]
+CMU = respell.load(sys.argv[3])
 POS = [('noun','n'),('verb','v'),('adj','a'),('adv','r')]
 words = {}
 clean = lambda w: re.sub(r'\((a|p|ip)\)$', '', w).replace('_', ' ')
@@ -46,7 +48,8 @@ i = 0
 def flush():
     global cur, size, i, gz
     if not cur: return
-    b = json.dumps(cur, ensure_ascii=False, separators=(',', ':')).encode()
+    said = {w: e + [respell.say(CMU, w)] if respell.say(CMU, w) else e for w, e in cur.items()}
+    b = json.dumps(said, ensure_ascii=False, separators=(',', ':')).encode()
     open(f'{out}/{i:03}.json', 'wb').write(b); gz += len(gzip.compress(b)); i += 1; cur = {}; size = 0
 for p in sorted(groups):
     s = len(json.dumps(groups[p]))
@@ -55,4 +58,5 @@ for p in sorted(groups):
 flush()
 open(f'{out}/manifest.js', 'w').write('window.DICT=' + json.dumps({'count': len(words), 'files': i, 'map': manifest}, separators=(',', ':')) + ';')
 print(len(words), 'words', i, 'files', gz//1024, 'KB gzipped', max(os.path.getsize(f) for f in glob.glob(f'{out}/*.json'))//1024, 'KB largest')
-for w in ('ephemeral','melancholy','perfidious','run','paris','sonder','petrichor'): print(w, json.dumps(words.get(w))[:420])
+print(sum(1 for w in words if respell.say(CMU, w)), 'with pronunciation')
+for w in 'epicure ephemeral lugubrious mendacious sanguine obdurate sycophant isinglass ennui quixotic melancholy iris idea carry very fire school vision anxiety bourgeois bon_vivant father hour strength'.split(): print(w, respell.say(CMU, w.replace('_', ' ')), end=' | ')

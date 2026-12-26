@@ -10,14 +10,14 @@ Open the page in Chrome and tap **Install on this phone** (or menu > Add to Home
 
 ## Privacy
 
-Your words are stored only on your phone. A word is sent to dictionaryapi.dev or Wiktionary only when it is missing from the built-in dictionary.
+Your words are stored only on your phone. A word is sent to dictionaryapi.dev or Wiktionary only when it is missing from the built-in dictionary. "More detail" sends the word and its meaning to Google Gemini, only when tapped, with the user's own key. The key is stored on the phone and is left out of backups.
 
 ## Releasing changes
 
 - Raise `VERSION` in `sw.js` with every change.
-- After rebuilding `dict/`, also raise `enlighten-dict-1` in both `sw.js` and `app.js`.
-- `tools/build_dict.py` builds `dict/` from WordNet 3.1 (npm `wordnet-db`). `tools/setup_assets.py` makes the fonts and icons.
+- After rebuilding `dict/`, also raise the `enlighten-dict-` number in both `sw.js` and `app.js`.
+- `tools/build_dict.py` builds `dict/` from WordNet 3.1 (npm `wordnet-db`) and the CMU Pronouncing Dictionary. `tools/setup_assets.py` makes the fonts and icons.
 
 ## Credits
 
-Definitions: WordNet, Princeton University (`dict/WORDNET-LICENSE.txt`). Online lookups: Wiktionary, CC BY-SA. Fonts: Archivo and Instrument Serif, SIL Open Font License (`fonts/`).
+Definitions: WordNet, Princeton University (`dict/WORDNET-LICENSE.txt`). Pronunciations: CMU Pronouncing Dictionary (`dict/CMUDICT-LICENSE.txt`). Online lookups: Wiktionary, CC BY-SA. Fonts: Archivo and Instrument Serif, SIL Open Font License (`fonts/`).
