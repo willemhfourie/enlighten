@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Enlighten</title>
+<meta name="description" content="Look up the words you meet in books, and keep them.">
+<meta name="theme-color" content="#E9E1D2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1B1C1B" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="top">
+  <div id="strip"></div>
+  <h1 id="mark">Enlighten<i class="dot"></i></h1>
+  <form id="form" role="search" autocomplete="off">
+    <input id="q" type="text" enterkeyhint="search" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Look up a word" placeholder="Look up a word">
+    <button type="button" id="clear" aria-label="Clear" hidden>&times;</button>
+  </form>
+  <button type="button" id="src" role="switch" hidden><span></span><i></i></button>
+</header>
+<main id="main" aria-live="polite"></main>
+<nav id="nav" aria-label="Sections">
+  <a href="#/" data-tab="home">Search</a><a href="#/words" data-tab="words">My words</a><a href="#/week" data-tab="week">This week</a><a href="#/books" data-tab="books">Books</a>
+</nav>
+<div id="toast" role="status"></div>
+<script src="dict/manifest.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
