@@ -8,7 +8,7 @@
 [hidden]{display:none!important}
 html{background:var(--paper)}
 body{font:400 17px/1.5 Archivo,Arial,sans-serif;color:var(--ink);background:var(--paper);min-height:100dvh;max-width:560px;margin:auto;display:flex;flex-direction:column;padding:calc(18px + env(safe-area-inset-top)) 24px calc(96px + env(safe-area-inset-bottom));overflow-wrap:anywhere}
-button,input{font:inherit;color:inherit;background:none;border:0;border-radius:0}
+button,input,textarea{font:inherit;color:inherit;background:none;border:0;border-radius:0}
 button{cursor:pointer}
 a{color:inherit;text-decoration:none}
 :focus-visible{outline:2px solid var(--orange);outline-offset:3px}
@@ -38,7 +38,12 @@ body:not(.home) #theme,body.typing #theme{display:none}
 #src[aria-checked=true] i{background:var(--ink)}
 #src[aria-checked=true] i::before{background:var(--orange);margin-left:22px}
 #src[aria-checked=false] span{color:var(--soft)}
-body:not(.home) #src,body:not(.home) #strip,body:not(.home) #mark,body.typing #strip,body.typing #mark{display:none}
+#bks{display:flex;gap:8px;margin:10px -24px 0;padding:0 24px;overflow-x:auto;scrollbar-width:none}
+#bks[hidden]{display:none}
+#bks::-webkit-scrollbar{display:none}
+#bks button{flex:none;max-width:72%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:44px;padding:0 18px;border:2px solid var(--ink);border-radius:22px;font-size:16px}
+#bks button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+body:not(.home) #bks,body:not(.home) #src,body:not(.home) #strip,body:not(.home) #mark,body.typing #strip,body.typing #mark{display:none}
 body.words #top,body.week #top,body.books #top{display:none}
 main{flex:1;padding-top:8px}
 .sug{display:block;width:100%;text-align:left;padding:13px 0;border-bottom:1px solid var(--line)}
@@ -114,9 +119,23 @@ h2{font-size:15px;font-weight:700;border-top:1px solid var(--line);padding-top:1
 .tick[aria-checked=true]{background:var(--teal);border-color:var(--teal)}
 .tick[aria-checked=true] svg{opacity:1}
 .item.done b{text-decoration:line-through;text-decoration-thickness:2px}
-.side{display:flex;margin-right:-10px}
 .swap{border-radius:22px;width:44px;height:44px;padding:0;display:grid;place-items:center}
 .swap svg{width:22px;stroke:var(--ink);stroke-width:1.8;fill:none}
+
+h2.day{display:flex;justify-content:space-between;align-items:baseline;font-size:24px;font-weight:800;letter-spacing:-.03em;border-top:2px solid var(--ink);padding:14px 0 10px;margin:30px 0 0}
+.day small{font-size:13px;font-weight:400;letter-spacing:0;color:var(--soft)}
+.item .swap{margin-right:-10px}
+
+/* notes */
+.wd{flex:1;min-width:0}
+.wd>a{display:block}
+.nl{display:flex;gap:7px;text-align:left;font-size:15px;line-height:1.35;padding:9px 0 5px;min-height:36px;width:100%}
+.nl span{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.nl svg{flex:none;width:16px;height:20px;stroke:var(--orange);stroke-width:2;fill:none;stroke-linejoin:round}
+.nl.add{color:var(--soft)}
+.nt{display:block;width:100%;border:2px solid var(--ink);border-radius:20px;padding:12px 16px;margin:10px 0;font-size:17px;line-height:1.45;outline:0;resize:vertical}
+.nt:focus{border-color:var(--orange)}
+.nt::placeholder{color:var(--soft);opacity:1}
 
 /* books */
 .title{font-size:44px;font-weight:800;letter-spacing:-.045em;line-height:1.04;margin:10px 0 0;text-wrap:balance}

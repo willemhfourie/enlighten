@@ -2,7 +2,7 @@
 
 Look up the words you meet in books, and keep them.
 
-A web app for the phone: type a word, read the definition. It keeps a weekly, monthly and yearly list of what you looked up, and picks five words a week to use in everyday life. Set the book you are reading and new words are saved under it.
+A web app for the phone: type a word, read the definition. It keeps a weekly, monthly and yearly list of what you looked up. This week lists every word you looked up by day, to tick off once you have used it, and any word can have a note. Set the book you are reading and new words are saved under it.
 
 ## Install (Android)
 

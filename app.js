@@ -2,12 +2,12 @@
 const $ = s => document.querySelector(s), main = $('#main'), q = $('#q');
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
-const APP_VERSION = 5;  // keep in step with VERSION in sw.js
-const DAY = 864e5, WEEK_SIZE = 5;
+const APP_VERSION = 6;  // keep in step with VERSION in sw.js
+const DAY = 864e5;
 
 /* ---------- saved data (stays on this phone) ---------- */
 const KEY = 'enlighten';  // the app's first name: changing it would lose saved words
-const blank = () => ({ v: 1, log: [], weeks: {}, online: {}, books: [], book: null });
+const blank = () => ({ v: 1, log: [], weeks: {}, online: {}, books: [], book: null, notes: {} });
 let db;
 try { db = Object.assign(blank(), JSON.parse(localStorage.getItem(KEY))); } catch { db = blank(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { toast('Could not save: storage is full'); } };
@@ -155,42 +155,40 @@ function record(e) {
   elsewhere = false;
   if (again) { last.b = b; save(); return; }  // searched again at once, perhaps to correct the book
   db.log.push({ w: e.key, n: e.name, t: Date.now(), p: e.pos[0][0], d: e.pos[0][1][0][0], b });
-  startWeek(); offerToWeek(e.key); save();
+  const wk = thisWeek(); wk.hide = (wk.hide || []).filter(x => x !== e.key); save();
 }
-const thisWeek = () => db.weeks[iso(monday(new Date()))] ||= { items: [], skip: [] };
-// Words that could go on this week's list: newest first, never ones already used,
-// and words from earlier lists only after the fresh ones.
-function pool() {
-  const wk = thisWeek(), all = Object.values(db.weeks);
-  const used = new Set(all.flatMap(k => k.items.filter(i => i.done).map(i => i.w)));
-  const before = new Set(all.filter(k => k !== wk).flatMap(k => k.items.map(i => i.w)));
-  const seen = new Set(wk.items.map(i => i.w)), out = [];
-  for (let i = db.log.length - 1; i >= 0; i--) {
-    const w = db.log[i].w;
-    if (!seen.has(w) && !used.has(w)) { seen.add(w); out.push(w); }
-  }
-  return [...out.filter(w => !before.has(w)), ...out.filter(w => before.has(w))];
+// Every word looked up in a week is on that week's list. A week only stores the ticks (done),
+// words added by hand (a) and words taken off the list (hide).
+const weekKey = off => { const d = monday(new Date()); d.setDate(d.getDate() + 7 * off); return iso(d); };
+const weekOf = k => db.weeks[k] ||= { items: [], skip: [] };
+const thisWeek = () => weekOf(weekKey(0));
+function weekWords(k) {
+  const a = new Date(k + 'T00:00'), b = new Date(a); b.setDate(b.getDate() + 7);
+  const wk = db.weeks[k] || { items: [] }, when = new Map(), inside = t => t >= a && t < b;
+  for (const i of wk.items) if (inside(i.a)) when.set(i.w, i.a); else if (inside(i.done)) when.set(i.w, i.done);
+  for (const l of db.log) if (inside(l.t)) when.set(l.w, l.t);
+  return [...when].filter(([w]) => !(wk.hide || []).includes(w)).sort((x, y) => x[1] - y[1])
+    .map(([w, t]) => ({ w, t, done: (wk.items.find(i => i.w === w) || {}).done || 0 }));
 }
-// The app picks five words once, when a week starts. After that only newly looked up
-// words fill free places, so a word you remove is not replaced behind your back.
-function startWeek() {
-  const wk = thisWeek();
-  if (wk.started || wk.items.length) return;
-  wk.started = true;
-  for (const w of pool()) {
-    if (wk.items.length >= WEEK_SIZE) break;
-    if (!wk.skip.includes(w)) wk.items.push({ w, done: 0 });
-  }
+function leaveWeek(k, w) {
+  const wk = weekOf(k);
+  wk.items = wk.items.filter(i => i.w !== w); wk.hide = [...new Set([...(wk.hide || []), w])]; save();
 }
-function offerToWeek(w) {
-  const wk = thisWeek();
-  if (wk.items.length < WEEK_SIZE && !wk.skip.includes(w) && pool().includes(w)) wk.items.push({ w, done: 0 });
-}
-function leaveWeek(w) {
-  const wk = thisWeek();
-  wk.started = true; wk.items = wk.items.filter(i => i.w !== w);
-  if (!wk.skip.includes(w)) wk.skip.push(w);
-  save();
+
+/* ---------- notes ---------- */
+const note = w => has(db.notes, w) ? db.notes[w] : '';
+const PEN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19zM13.5 7l3.5 3.5"/></svg>';
+// The note under a word in This week and My words: tap it to write or change it.
+const noteIn = (w, edit) => edit
+  ? `<textarea class="nt" rows="3" maxlength="2000" aria-label="Note" placeholder="Where you read it, what it reminds you of\u2026">${esc(note(w))}</textarea><button class="btn main" data-noted="${esc(w)}">Done</button>`
+  : note(w) ? `<button class="nl" data-note="${esc(w)}" aria-label="Edit note: ${esc(note(w))}">${PEN}<span>${esc(note(w))}</span></button>`
+  : `<button class="nl add" data-note="${esc(w)}">${PEN}<span>Add a note</span></button>`;
+const noteBox = w => `<div class="nb" data-w="${esc(w)}">${noteIn(w)}</div>`;
+function editNote(w, box) {
+  main.querySelectorAll('.nb').forEach(b => { if (b.querySelector('textarea')) b.innerHTML = noteIn(b.dataset.w); });
+  if (!box) return;
+  box.innerHTML = noteIn(w, true);
+  const t = box.querySelector('textarea'); t.focus(); t.setSelectionRange(t.value.length, t.value.length);
 }
 
 /* ---------- pronunciation ---------- */
@@ -265,8 +263,12 @@ function readBook(id) { db.book = id; elsewhere = false; save(); }
 // Switch under the search bar. Off applies to one word, then it turns itself on again.
 let elsewhere = false;
 function showSwitch() {
-  const b = book(db.book), s = $('#src');
-  s.hidden = !b; if (!b) return;
+  const b = book(db.book), s = $('#src'), many = db.books.length > 1;
+  // With two or more books, pick one from a row of buttons instead of the on/off switch.
+  $('#bks').hidden = !many;
+  $('#bks').innerHTML = many ? [...db.books].sort((x, y) => y.s - x.s).map(x => `<button type="button" data-bk="${esc(x.id)}" aria-pressed="${x === b && !elsewhere}">${esc(x.t)}</button>`).join('') +
+    `<button type="button" data-bk="" aria-pressed="${!b || elsewhere}">No book</button>` : '';
+  s.hidden = !b || many; if (s.hidden) return;
   s.setAttribute('aria-checked', !elsewhere);
   s.firstElementChild.textContent = elsewhere ? 'Not from a book' : 'From ' + b.t;
 }
@@ -375,7 +377,7 @@ async function showWord(w, all) {
     return `<span class="pos">[${esc(pos)}]${lab ? ` <small>${esc(lab[1].join(', '))}</small>` : ''}</span><ol class="${ss.length === 1 ? 'one' : ''}">` +
       show.map((s, i) => `<li data-n="${i + 1}">${esc(s[0])}${s[1].map(x => `<span class="ex">\u201c${esc(x)}\u201d</span>`).join('')}</li>`).join('') + '</ol>';
   }).join('');
-  const inLog = logged(e.key), wk = thisWeek().items.some(i => i.w === e.key);
+  const inLog = logged(e.key), wk = weekWords(weekKey(0)).some(i => i.w === e.key);
   main.innerHTML = `<h1 class="head">${esc(e.name)}<i class="dot"></i></h1><div class="say">${'speechSynthesis' in window ? `<button data-act="speak" aria-label="Hear ${esc(e.name)}">${SPEAKER}</button>` : ''}${said ? `<span>${esc(said)}</span>` : ''}</div>${body}` +
     (hidden ? `<button class="more" data-act="all">Show ${hidden} more ${hidden === 1 ? 'meaning' : 'meanings'}</button>` : '') +
     more +
@@ -413,7 +415,7 @@ function period() {
   return { a, b, title, buckets };
 }
 const CROSS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>';
-const wordRow = (l, showBookName) => `<div class="row mine"><a href="${link(l.w)}"><b>${esc(l.n)}</b><p>${esc(l.d)}</p>${showBookName && book(l.b) ? `<em>${esc(book(l.b).t)}</em>` : ''}</a><small>${fmt(new Date(l.t), { day: 'numeric', month: 'short' })}</small><button class="swap" data-forget="${esc(l.w)}" aria-label="Remove ${esc(l.n)} from my words">${CROSS}</button></div>`;
+const wordRow = (l, showBookName) => `<div class="row mine"><div class="wd"><a href="${link(l.w)}"><b>${esc(l.n)}</b><p>${esc(l.d)}</p>${showBookName && book(l.b) ? `<em>${esc(book(l.b).t)}</em>` : ''}</a>${showBookName ? noteBox(l.w) : ''}</div><small>${fmt(new Date(l.t), { day: 'numeric', month: 'short' })}</small><button class="swap" data-forget="${esc(l.w)}" aria-label="Remove ${esc(l.n)} from my words">${CROSS}</button></div>`;
 function bookTally(list) {
   const n = new Map(); let none = 0;
   for (const l of list) if (book(l.b)) n.set(l.b, (n.get(l.b) || 0) + 1); else none++;
@@ -465,18 +467,21 @@ function showWords() {
   `<p class="src">Dog-ear version ${APP_VERSION}</p>`;
 }
 const CHECK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5.5 5.5L20 6.5"/></svg>';
-const SWAP = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h15l-4-4M20 16H5l4 4"/></svg>';
+let weekOff = 0;  // 0 is this week, -1 last week
 function showWeek() {
-  startWeek(); save();
-  const cur = iso(monday(new Date())), items = thisWeek().items, done = items.filter(i => i.done).length, spare = pool().length;
-  const past = Object.keys(db.weeks).filter(k => k !== cur && db.weeks[k].items.some(i => i.done)).sort().reverse();
-  const name = w => (info(w) || { n: w }).n;
-  main.innerHTML = `<p class="lab">Words of week ${weekNo(new Date())}</p>` + (items.length ? `<p class="big">${done}/${items.length}</p><p class="lab" style="margin-bottom:18px">used in everyday life</p>` : '') +
-    (items.map((i, n) => `<div class="item ${i.done ? 'done' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" aria-label="Used ${esc(name(i.w))}" data-tick="${n}">${CHECK}</button>` +
-      `<a href="${link(i.w)}"><b>${esc(name(i.w))}</b><p>${esc((info(i.w) || { d: '' }).d)}</p></a>` +
-      '<div class="side">' + (!i.done && spare ? `<button class="swap" data-swap="${n}" aria-label="Swap ${esc(name(i.w))} for another word">${SWAP}</button>` : '') + `<button class="swap" data-drop="${esc(i.w)}" aria-label="Remove ${esc(name(i.w))} from this week">${CROSS}</button></div></div>`).join('') ||
-      '<p class="note">No words on this week\u2019s list. Words you look up will appear here, up to five a week.</p>') +
-    (past.length ? '<h2>Earlier weeks</h2>' + past.map(k => `<div class="row"><div>${db.weeks[k].items.filter(i => i.done).map(i => `<a href="${link(i.w)}">${esc(name(i.w))}</a>`).join(', ')}</div><small>Week ${weekNo(new Date(k + 'T12:00'))}</small></div>`).join('') : '');
+  const k = weekKey(weekOff), a = new Date(k + 'T00:00'), e = new Date(a), items = weekWords(k), done = items.filter(i => i.done).length;
+  e.setDate(e.getDate() + 6);
+  const first = Math.min(...db.log.map(l => l.t), ...Object.values(db.weeks).flatMap(w => w.items.map(i => i.done || i.a || Infinity)));
+  const title = weekOff === 0 ? 'This week' : weekOff === -1 ? 'Last week' : `${fmt(a, { day: 'numeric', month: 'short' })} \u2013 ${fmt(e, { day: 'numeric', month: 'short' })}`;
+  const name = w => (info(w) || { n: w }).n, days = new Map(), today = iso(new Date());
+  for (const i of items) { const d = iso(new Date(i.t)); if (!days.has(d)) days.set(d, []); days.get(d).push(i); }
+  main.innerHTML = `<div class="per" style="margin:0"><button data-week="-1" aria-label="Previous week" ${first >= +a ? 'disabled' : ''}>\u2190</button><span>${title}</span><button data-week="1" aria-label="Next week" ${weekOff >= 0 ? 'disabled' : ''}>\u2192</button></div>` +
+    (items.length ? `<p class="big">${done}/${items.length}</p><p class="lab">used in everyday life</p>` : '') +
+    [...days].map(([d, l]) => `<h2 class="day">${fmt(new Date(d + 'T12:00'), { weekday: 'long' })}<small>${d === today ? 'Today' : fmt(new Date(d + 'T12:00'), { day: 'numeric', month: 'short' })}</small></h2>` +
+      l.map(i => `<div class="item ${i.done ? 'done' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" aria-label="Used ${esc(name(i.w))}" data-tick="${esc(i.w)}">${CHECK}</button>` +
+      `<div class="wd"><a href="${link(i.w)}"><b>${esc(name(i.w))}</b><p>${esc((info(i.w) || { d: '' }).d)}</p></a>${noteBox(i.w)}</div>` +
+      `<button class="swap" data-drop="${esc(i.w)}" aria-label="Remove ${esc(name(i.w))} from this week">${CROSS}</button></div>`).join('')).join('') +
+    (items.length ? '' : `<p class="note">${weekOff ? 'No words this week.' : 'No words yet this week. Every word you look up will appear here.'}</p>`);
 }
 
 /* ---------- actions ---------- */
@@ -485,9 +490,13 @@ const acts = {
   all: () => showWord(main._e.key, true),
   add() { record(main._e); showWord(main._e.key); toast('Added to your words'); },
   wk() {
-    const wk = thisWeek(), w = main._e.key, i = wk.items.findIndex(x => x.w === w);
-    if (i < 0) { wk.items.push({ w, done: 0 }); wk.skip = wk.skip.filter(x => x !== w); toast('Added to this week'); }
-    else { leaveWeek(w); toast('Removed from this week'); }
+    const k = weekKey(0), wk = thisWeek(), w = main._e.key;
+    if (weekWords(k).some(x => x.w === w)) { leaveWeek(k, w); toast('Removed from this week'); }
+    else {
+      wk.hide = (wk.hide || []).filter(x => x !== w);
+      if (!weekWords(k).some(x => x.w === w)) { wk.items = wk.items.filter(x => x.w !== w); wk.items.push({ w, done: 0, a: Date.now() }); }
+      toast('Added to this week');
+    }
     save(); showWord(w);
   },
   del() {
@@ -523,8 +532,8 @@ const acts = {
 };
 // Removes a word completely: every lookup of it, and its place in the weekly lists.
 function forget(w, name) {
-  if (!confirm(`Remove \u201c${name}\u201d from your words?`)) return false;
-  thisWeek().started = true;
+  if (!confirm(`Remove \u201c${name}\u201d from your words?${note(w) ? ' Its note will be deleted too.' : ''}`)) return false;
+  delete db.notes[w];
   db.log = db.log.filter(l => l.w !== w);
   Object.values(db.weeks).forEach(k => { k.items = k.items.filter(i => i.w !== w); });
   save(); toast('Removed'); return true;
@@ -538,13 +547,14 @@ function restore(j) {
   const seen = new Set(db.log.map(l => l.w + l.t));
   db.log = db.log.concat(j.log.filter(l => !seen.has(l.w + l.t))).sort((x, y) => x.t - y.t);
   for (const k in j.weeks || {}) {
-    const mine = db.weeks[k];
-    if (!mine || !mine.items.length) { db.weeks[k] = j.weeks[k]; continue; }
+    const mine = weekOf(k);
+    if (Array.isArray(j.weeks[k].hide)) mine.hide = [...new Set([...(mine.hide || []), ...j.weeks[k].hide])];
     for (const i of j.weeks[k].items) {
       const m = mine.items.find(x => x.w === i.w);
-      if (m) m.done ||= i.done; else if (i.done) mine.items.push(i);
+      if (m) m.done ||= i.done; else if (i.done || i.a) mine.items.push(i);
     }
   }
+  for (const w in j.notes || {}) if (typeof j.notes[w] === 'string' && !note(w)) db.notes[w] = j.notes[w];
   db.online = Object.assign({}, j.online, db.online);
   save();
 }
@@ -557,17 +567,16 @@ main.addEventListener('click', ev => {
   else if (d.off) { view.off += +d.off; view.bar = -1; showWords(); }
   else if (d.bar) { view.bar = view.bar === +d.bar ? -1 : +d.bar; showWords(); }
   else if (d.tick) {
-    const i = thisWeek().items[d.tick]; i.done = i.done ? 0 : Date.now(); save(); showWeek();
-    main.querySelector(`[data-tick="${d.tick}"]`).focus({ preventScroll: true });
+    const wk = weekOf(weekKey(weekOff)); let i = wk.items.find(x => x.w === d.tick);
+    if (!i) wk.items.push(i = { w: d.tick, done: 0 });
+    i.done = i.done ? 0 : Date.now(); save(); showWeek();
+    main.querySelector(`[data-tick="${CSS.escape(d.tick)}"]`)?.focus({ preventScroll: true });
   } else if (d.forget) { if (forget(d.forget, info(d.forget).n)) { if (document.body.classList.contains('books')) showBook(main._book); else { view.bar = -1; showWords(); } } }
   else if (d.read) { readBook(d.read); showBooks(); }
-  else if (d.drop) { leaveWeek(d.drop); showWeek(); toast('Removed from this week'); }
-  else if (d.swap) {
-    const wk = thisWeek(), old = wk.items[d.swap].w, p = pool();
-    let next = p.find(w => !wk.skip.includes(w));
-    if (!next) { wk.skip = []; next = p[p.length - 1]; }
-    if (next) { wk.items[d.swap] = { w: next, done: 0 }; wk.skip = wk.skip.filter(x => x !== next).concat(old); save(); showWeek(); }
-  }
+  else if (d.note) editNote(d.note, b.closest('.nb'));
+  else if (d.noted) { editNote(); if (note(d.noted)) toast('Note saved'); }
+  else if (d.week) { weekOff += +d.week; showWeek(); }
+  else if (d.drop) { leaveWeek(weekKey(weekOff), d.drop); showWeek(); toast('Removed from this week. It\u2019s still in My words.'); }
 });
 main.addEventListener('submit', ev => {
   ev.preventDefault();
@@ -576,8 +585,21 @@ main.addEventListener('submit', ev => {
   if (f.dataset.id) { Object.assign(book(f.dataset.id), { t, a }); save(); showBook(f.dataset.id); }
   else { setBook(t, a); showBooks(); window.scrollTo(0, 0); }
 });
-main.addEventListener('focusin', e => { if (e.target.matches('input')) document.body.classList.add('kb'); });
-main.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement.matches('input')) document.body.classList.remove('kb'); }, 120));
+// Notes save while you type, so nothing is lost if you leave the page.
+main.addEventListener('input', e => {
+  if (!e.target.matches('.nt')) return;
+  const w = e.target.closest('.nb').dataset.w, t = e.target.value.trim(); if (t) db.notes[w] = t; else delete db.notes[w];
+  save();
+});
+main.addEventListener('focusin', e => { if (e.target.matches('input,textarea')) document.body.classList.add('kb'); });
+main.addEventListener('focusout', () => setTimeout(() => { if (!document.activeElement.matches('input,textarea')) document.body.classList.remove('kb'); }, 120));
+$('#bks').addEventListener('mousedown', e => e.preventDefault());
+$('#bks').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const x = $('#bks').scrollLeft;
+  if (b.dataset.bk) readBook(b.dataset.bk); else elsewhere = !!db.book;
+  showSwitch(); $('#bks').scrollLeft = x;
+});
 $('#src').addEventListener('mousedown', e => e.preventDefault());  // keeps the keyboard open
 $('#src').addEventListener('click', () => { elsewhere = !elsewhere; showSwitch(); });
 q.addEventListener('input', typing);
@@ -589,7 +611,7 @@ $('#clear').addEventListener('click', () => {
   if (location.hash.startsWith('#/w/')) location.hash = '#/'; else typing();
   q.focus();
 });
-$('#nav').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.getAttribute('href') === (location.hash || '#/')) route(); });
+$('#nav').addEventListener('click', e => { const a = e.target.closest('a'); if (a && a.dataset.tab === 'week') weekOff = 0; if (a && a.getAttribute('href') === (location.hash || '#/')) route(); });
 window.addEventListener('hashchange', route);
 window.addEventListener('resize', fit);
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installer = e; if (idleHome()) showHome(); });
